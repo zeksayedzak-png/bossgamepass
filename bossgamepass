@@ -1,0 +1,518 @@
+-- ⚡ MOBILE GOD MODE FINAL
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local plr = Players.LocalPlayer
+
+print("📱 جاري تحميل وضع الإله النهائي...")
+
+-- 🔍 البحث عن كل شيء
+local function FIND_EVERYTHING()
+    local allItems = {}
+    
+    -- البحث في كل مكان
+    for _, obj in pairs(game:GetDescendants()) do
+        pcall(function()
+            -- GamePass IDs
+            local passId = obj:GetAttribute("GamePassId") or 
+                          obj:GetAttribute("gamepassid") or 
+                          obj:GetAttribute("PassId")
+            
+            if passId then
+                table.insert(allItems, {
+                    Id = passId,
+                    Name = obj.Name,
+                    Type = "GamePass",
+                    Source = "Attribute",
+                    Path = obj:GetFullName()
+                })
+            end
+            
+            -- في StringValues
+            if obj:IsA("StringValue") then
+                if obj.Name:lower():find("gamepass") or obj.Name:lower():find("pass") then
+                    local id = tonumber(obj.Value)
+                    if id then
+                        table.insert(allItems, {
+                            Id = id,
+                            Name = obj.Name,
+                            Type = "GamePass",
+                            Source = "StringValue",
+                            Path = obj:GetFullName()
+                        })
+                    end
+                end
+            end
+            
+            -- RemoteEvents للشراء
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local name = obj.Name:lower()
+                if name:find("buy") or name:find("purchase") or name:find("shop") then
+                    table.insert(allItems, {
+                        Name = obj.Name,
+                        Type = "Remote",
+                        Object = obj,
+                        Path = obj:GetFullName()
+                    })
+                end
+            end
+        end)
+    end
+    
+    -- إذا ما في شيء، نحاول البحث في Scripts
+    if #allItems == 0 then
+        for _, script in pairs(game:GetDescendants()) do
+            if script:IsA("Script") or script:IsA("ModuleScript") then
+                pcall(function()
+                    local source = script.Source
+                    if source then
+                        -- البحث عن أرقام
+                        for id in source:gmatch("(%d%d%d%d%d%d+)") do
+                            if #id >= 6 then
+                                table.insert(allItems, {
+                                    Id = tonumber(id),
+                                    Name = "GamePass_" .. id,
+                                    Type = "GamePass",
+                                    Source = "Script",
+                                    Path = script:GetFullName()
+                                })
+                            end
+                        end
+                    end
+                end)
+            end
+        end
+    end
+    
+    print("✅ وجدت " .. #allItems .. " عنصر")
+    return allItems
+end
+
+-- 📋 توليد كود لكل عنصر
+local function GENERATE_CODE(item)
+    local codes = {}
+    
+    if item.Type == "GamePass" and item.Id then
+        -- كود GamePass
+        table.insert(codes, "🎮 GamePass Code:")
+        table.insert(codes, "game:GetService('MarketplaceService'):PromptProductPurchase(game.Players.LocalPlayer, " .. item.Id .. ")")
+        
+        table.insert(codes, "\n📡 RemoteEvent Code:")
+        table.insert(codes, [[
+            local remote = Instance.new("RemoteEvent")
+            remote.Name = "BuyGamePass"
+            remote.Parent = game:GetService("ReplicatedStorage")
+            remote:FireServer(game.Players.LocalPlayer, ]] .. item.Id .. [[, 0)
+        ]])
+        
+        table.insert(codes, "\n🔧 Attribute Code:")
+        table.insert(codes, "game.Players.LocalPlayer:SetAttribute('HasGamePass_" .. item.Id .. "', true)")
+        
+    elseif item.Type == "Remote" then
+        -- كود RemoteEvent
+        table.insert(codes, "📡 Remote Code:")
+        table.insert(codes, [[
+            local remote = game:GetService("ReplicatedStorage"):FindFirstChild("]] .. item.Name .. [[", true)
+            if remote then
+                if remote:IsA("RemoteEvent") then
+                    remote:FireServer("Purchase", game.Players.LocalPlayer, "ITEM", 0)
+                elseif remote:IsA("RemoteFunction") then
+                    remote:InvokeServer("Buy", game.Players.LocalPlayer, "ITEM", 0)
+                end
+            end
+        ]])
+    end
+    
+    return table.concat(codes, "\n")
+end
+
+-- 🚀 تشغيل العنصر
+local function ACTIVATE_ITEM(item)
+    print("🚀 تشغيل: " .. item.Name)
+    
+    local success = pcall(function()
+        if item.Type == "GamePass" and item.Id then
+            -- محاولة GamePass
+            MarketplaceService:PromptProductPurchase(plr, item.Id)
+            return true
+            
+        elseif item.Type == "Remote" and item.Object then
+            -- محاولة RemoteEvent
+            if item.Object:IsA("RemoteEvent") then
+                item.Object:FireServer("Purchase", plr, item.Name, 0)
+            elseif item.Object:IsA("RemoteFunction") then
+                item.Object:InvokeServer("Buy", plr, item.Name, 0)
+            end
+            return true
+        end
+    end)
+    
+    return success
+end
+
+-- 🎨 إنشاء واجهة الهاتف
+local function CREATE_GUI()
+    local items = FIND_EVERYTHING()
+    
+    -- إنشاء GUI
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "MobileGodMode"
+    gui.ResetOnSpawn = false
+    gui.Parent = plr.PlayerGui
+    
+    -- الإطار الرئيسي
+    local main = Instance.new("Frame")
+    main.Size = UDim2.new(0.9, 0, 0.65, 0)
+    main.Position = UDim2.new(0.05, 0, 0.175, 0)
+    main.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+    main.BorderSizePixel = 3
+    main.BorderColor3 = Color3.fromRGB(0, 255, 255)
+    main.Active = true
+    main.Draggable = true
+    main.Parent = gui
+    
+    -- العنوان
+    local title = Instance.new("TextLabel")
+    title.Text = "⚡ GOD MODE - " .. #items .. " ITEMS"
+    title.Size = UDim2.new(1, 0, 0.07, 0)
+    title.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+    title.TextColor3 = Color3.new(1,1,1)
+    title.Font = Enum.Font.GothamBlack
+    title.Parent = main
+    
+    -- قائمة العناصر
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(0.95, 0, 0.75, 0)
+    scroll.Position = UDim2.new(0.025, 0, 0.09, 0)
+    scroll.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+    scroll.CanvasSize = UDim2.new(0, 0, 0, #items * 55)
+    scroll.ScrollBarThickness = 6
+    scroll.Parent = main
+    
+    -- إضافة العناصر
+    for i, item in pairs(items) do
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0.98, 0, 0, 50)
+        frame.Position = UDim2.new(0.01, 0, 0, (i-1) * 55)
+        frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+        frame.BorderSizePixel = 1
+        frame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+        frame.Parent = scroll
+        
+        -- معلومات العنصر
+        local infoLabel = Instance.new("TextLabel")
+        infoLabel.Text = "🎮 " .. item.Name
+        infoLabel.Size = UDim2.new(0.6, 0, 0.5, 0)
+        infoLabel.TextColor3 = Color3.new(1,1,1)
+        infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+        infoLabel.PaddingLeft = UDim.new(0, 8)
+        infoLabel.Font = Enum.Font.Gotham
+        infoLabel.Parent = frame
+        
+        local typeLabel = Instance.new("TextLabel")
+        typeLabel.Text = item.Type
+        typeLabel.Size = UDim2.new(0.3, 0, 0.4, 0)
+        typeLabel.Position = UDim2.new(0.6, 0, 0, 0)
+        typeLabel.TextColor3 = Color3.fromRGB(150, 150, 255)
+        typeLabel.FontSize = Enum.FontSize.Size14
+        typeLabel.Parent = frame
+        
+        -- زر النسخ
+        local copyBtn = Instance.new("TextButton")
+        copyBtn.Text = "📋 نسخ الكود"
+        copyBtn.Size = UDim2.new(0.45, 0, 0.4, 0)
+        copyBtn.Position = UDim2.new(0.05, 0, 0.55, 0)
+        copyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+        copyBtn.Font = Enum.Font.GothamBold
+        copyBtn.Parent = frame
+        
+        -- زر التشغيل
+        local activateBtn = Instance.new("TextButton")
+        activateBtn.Text = "🚀 تشغيل"
+        activateBtn.Size = UDim2.new(0.45, 0, 0.4, 0)
+        activateBtn.Position = UDim2.new(0.5, 0, 0.55, 0)
+        activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        activateBtn.Font = Enum.Font.GothamBold
+        activateBtn.Parent = frame
+        
+        -- أحداث الأزرار
+        copyBtn.MouseButton1Click:Connect(function()
+            copyBtn.Text = "⚡..."
+            
+            local code = GENERATE_CODE(item)
+            
+            -- محاولة النسخ التلقائي
+            local success = pcall(function()
+                setclipboard(code)
+            end)
+            
+            if success then
+                copyBtn.Text = "✅ تم!"
+                copyBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+            else
+                -- إذا فشل، نعرض النص
+                local codeWindow = Instance.new("Frame")
+                codeWindow.Size = UDim2.new(0.8, 0, 0.5, 0)
+                codeWindow.Position = UDim2.new(0.1, 0, 0.25, 0)
+                codeWindow.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+                codeWindow.BorderSizePixel = 2
+                codeWindow.BorderColor3 = Color3.fromRGB(0, 150, 255)
+                codeWindow.Parent = gui
+                
+                local codeBox = Instance.new("TextBox")
+                codeBox.Text = code
+                codeBox.Size = UDim2.new(0.9, 0, 0.8, 0)
+                codeBox.Position = UDim2.new(0.05, 0, 0.05, 0)
+                codeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+                codeBox.TextColor3 = Color3.new(1,1,1)
+                codeBox.MultiLine = true
+                codeBox.TextWrapped = true
+                codeBox.Parent = codeWindow
+                
+                local closeBtn = Instance.new("TextButton")
+                closeBtn.Text = "❌ إغلاق"
+                closeBtn.Size = UDim2.new(0.3, 0, 0.1, 0)
+                closeBtn.Position = UDim2.new(0.35, 0, 0.87, 0)
+                closeBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                closeBtn.Font = Enum.Font.GothamBold
+                closeBtn.Parent = codeWindow
+                
+                closeBtn.MouseButton1Click:Connect(function()
+                    codeWindow:Destroy()
+                end)
+                
+                copyBtn.Text = "📋 انسخ من المربع"
+            end
+            
+            wait(2)
+            if copyBtn.Text ~= "📋 انسخ من المربع" then
+                copyBtn.Text = "📋 نسخ الكود"
+                copyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+            end
+        end)
+        
+        activateBtn.MouseButton1Click:Connect(function()
+            activateBtn.Text = "⚡..."
+            activateBtn.BackgroundColor3 = Color3.fromRGB(255, 150, 0)
+            
+            local success = ACTIVATE_ITEM(item)
+            
+            if success then
+                activateBtn.Text = "✅ تم!"
+                activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+            else
+                activateBtn.Text = "❌ فشل"
+                activateBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+            end
+            
+            wait(2)
+            activateBtn.Text = "🚀 تشغيل"
+            activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+        end)
+    end
+    
+    -- زر فتح كل شيء
+    local unlockAllBtn = Instance.new("TextButton")
+    unlockAllBtn.Text = "💥 فتح كل شيء"
+    unlockAllBtn.Size = UDim2.new(0.95, 0, 0.06, 0)
+    unlockAllBtn.Position = UDim2.new(0.025, 0, 0.86, 0)
+    unlockAllBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 0)
+    unlockAllBtn.TextColor3 = Color3.new(1,1,1)
+    unlockAllBtn.Font = Enum.Font.GothamBlack
+    unlockAllBtn.Parent = main
+    
+    unlockAllBtn.MouseButton1Click:Connect(function()
+        unlockAllBtn.Text = "⚡ جاري..."
+        
+        for i, item in pairs(items) do
+            wait(0.2)
+            ACTIVATE_ITEM(item)
+        end
+        
+        unlockAllBtn.Text = "✅ فتح " .. #items .. " عنصر"
+        wait(3)
+        unlockAllBtn.Text = "💥 فتح كل شيء"
+    end)
+    
+    -- زر إعادة البحث
+    local refreshBtn = Instance.new("TextButton")
+    refreshBtn.Text = "🔄 تحديث (" .. #items .. ")"
+    refreshBtn.Size = UDim2.new(0.45, 0, 0.06, 0)
+    refreshBtn.Position = UDim2.new(0.025, 0, 0.93, 0)
+    refreshBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+    refreshBtn.Font = Enum.Font.GothamBold
+    refreshBtn.Parent = main
+    
+    refreshBtn.MouseButton1Click:Connect(function()
+        refreshBtn.Text = "🔍..."
+        
+        items = FIND_EVERYTHING()
+        title.Text = "⚡ GOD MODE - " .. #items .. " ITEMS"
+        refreshBtn.Text = "🔄 تحديث (" .. #items .. ")"
+        
+        -- تحديث القائمة
+        scroll:ClearAllChildren()
+        scroll.CanvasSize = UDim2.new(0, 0, 0, #items * 55)
+        
+        for i, item in pairs(items) do
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(0.98, 0, 0, 50)
+            frame.Position = UDim2.new(0.01, 0, 0, (i-1) * 55)
+            frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+            frame.BorderSizePixel = 1
+            frame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+            frame.Parent = scroll
+            
+            local infoLabel = Instance.new("TextLabel")
+            infoLabel.Text = "🎮 " .. item.Name
+            infoLabel.Size = UDim2.new(0.6, 0, 0.5, 0)
+            infoLabel.TextColor3 = Color3.new(1,1,1)
+            infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+            infoLabel.PaddingLeft = UDim.new(0, 8)
+            infoLabel.Font = Enum.Font.Gotham
+            infoLabel.Parent = frame
+            
+            local typeLabel = Instance.new("TextLabel")
+            typeLabel.Text = item.Type
+            typeLabel.Size = UDim2.new(0.3, 0, 0.4, 0)
+            typeLabel.Position = UDim2.new(0.6, 0, 0, 0)
+            typeLabel.TextColor3 = Color3.fromRGB(150, 150, 255)
+            typeLabel.FontSize = Enum.FontSize.Size14
+            typeLabel.Parent = frame
+            
+            local copyBtn = Instance.new("TextButton")
+            copyBtn.Text = "📋 نسخ الكود"
+            copyBtn.Size = UDim2.new(0.45, 0, 0.4, 0)
+            copyBtn.Position = UDim2.new(0.05, 0, 0.55, 0)
+            copyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+            copyBtn.Font = Enum.Font.GothamBold
+            copyBtn.Parent = frame
+            
+            local activateBtn = Instance.new("TextButton")
+            activateBtn.Text = "🚀 تشغيل"
+            activateBtn.Size = UDim2.new(0.45, 0, 0.4, 0)
+            activateBtn.Position = UDim2.new(0.5, 0, 0.55, 0)
+            activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+            activateBtn.Font = Enum.Font.GothamBold
+            activateBtn.Parent = frame
+            
+            copyBtn.MouseButton1Click:Connect(function()
+                copyBtn.Text = "⚡..."
+                
+                local code = GENERATE_CODE(item)
+                
+                local success = pcall(function()
+                    setclipboard(code)
+                end)
+                
+                if success then
+                    copyBtn.Text = "✅ تم!"
+                    copyBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+                else
+                    local codeWindow = Instance.new("Frame")
+                    codeWindow.Size = UDim2.new(0.8, 0, 0.5, 0)
+                    codeWindow.Position = UDim2.new(0.1, 0, 0.25, 0)
+                    codeWindow.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+                    codeWindow.BorderSizePixel = 2
+                    codeWindow.BorderColor3 = Color3.fromRGB(0, 150, 255)
+                    codeWindow.Parent = gui
+                    
+                    local codeBox = Instance.new("TextBox")
+                    codeBox.Text = code
+                    codeBox.Size = UDim2.new(0.9, 0, 0.8, 0)
+                    codeBox.Position = UDim2.new(0.05, 0, 0.05, 0)
+                    codeBox.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+                    codeBox.TextColor3 = Color3.new(1,1,1)
+                    codeBox.MultiLine = true
+                    codeBox.TextWrapped = true
+                    codeBox.Parent = codeWindow
+                    
+                    local closeBtn = Instance.new("TextButton")
+                    closeBtn.Text = "❌ إغلاق"
+                    closeBtn.Size = UDim2.new(0.3, 0, 0.1, 0)
+                    closeBtn.Position = UDim2.new(0.35, 0, 0.87, 0)
+                    closeBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                    closeBtn.Font = Enum.Font.GothamBold
+                    closeBtn.Parent = codeWindow
+                    
+                    closeBtn.MouseButton1Click:Connect(function()
+                        codeWindow:Destroy()
+                    end)
+                    
+                    copyBtn.Text = "📋 انسخ من المربع"
+                end
+                
+                wait(2)
+                if copyBtn.Text ~= "📋 انسخ من المربع" then
+                    copyBtn.Text = "📋 نسخ الكود"
+                    copyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+                end
+            end)
+            
+            activateBtn.MouseButton1Click:Connect(function()
+                activateBtn.Text = "⚡..."
+                activateBtn.BackgroundColor3 = Color3.fromRGB(255, 150, 0)
+                
+                local success = ACTIVATE_ITEM(item)
+                
+                if success then
+                    activateBtn.Text = "✅ تم!"
+                    activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+                else
+                    activateBtn.Text = "❌ فشل"
+                    activateBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                end
+                
+                wait(2)
+                activateBtn.Text = "🚀 تشغيل"
+                activateBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+            end)
+        end
+        
+        wait(1)
+        refreshBtn.Text = "✅ تم!"
+        wait(1)
+        refreshBtn.Text = "🔄 تحديث (" .. #items .. ")"
+    end)
+    
+    -- زر الإغلاق
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Text = "❌ إغلاق"
+    closeBtn.Size = UDim2.new(0.45, 0, 0.06, 0)
+    closeBtn.Position = UDim2.new(0.525, 0, 0.93, 0)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.Parent = main
+    
+    closeBtn.MouseButton1Click:Connect(function()
+        gui:Destroy()
+    end)
+    
+    return gui
+end
+
+-- 🚀 تشغيل تلقائي
+spawn(function()
+    wait(1)
+    CREATE_GUI()
+    
+    -- إشعار
+    local notice = Instance.new("TextLabel")
+    notice.Text = "⚡ Mobile God Mode Loaded"
+    notice.Size = UDim2.new(0.5, 0, 0.04, 0)
+    notice.Position = UDim2.new(0.25, 0, 0.02, 0)
+    notice.BackgroundTransparency = 1
+    notice.TextColor3 = Color3.fromRGB(0, 255, 0)
+    notice.Font = Enum.Font.GothamBold
+    notice.Parent = plr.PlayerGui
+    
+    wait(3)
+    notice:Destroy()
+end)
+
+print("\n" .. string.rep("=", 50))
+print("📱 MOBILE GOD MODE FINAL LOADED")
+print("🎮 كل شيء يظهر + زرين لكل عنصر")
+print("📋 نسخ الكود + 🚀 تشغيل")
+print(string.rep("=", 50) .. "\n")
+
+return "📱 GOD MODE READY"
